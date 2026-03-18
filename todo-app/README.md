@@ -1,149 +1,348 @@
-# Todo App — Docker & Kubernetes Deployment
+# 🚀 Todo App — Full-Stack Containerized Application with Docker & Kubernetes
 
-## 1. Project Overview
+<div align="center">
 
-A full-stack web-based **Todo Application** containerized using Docker and orchestrated with Kubernetes. The application allows users to create, complete, and delete todos, with data persisted in MongoDB.
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
+
+**A fully containerized, production-ready Todo application demonstrating modern DevOps practices**
+
+*Assignment 2 — Containerization and Deployment using Docker & Kubernetes*
+
+</div>
 
 ---
 
-## 2. Tech Stack
+## 📋 Table of Contents
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | React.js 18 + Nginx |
-| Backend | Node.js + Express.js |
-| Database | MongoDB 6.0 (Mongoose ODM) |
-| Containerization | Docker + Docker Compose |
-| Orchestration | Kubernetes (Minikube) |
+1. [Project Overview](#-project-overview)
+2. [Application Architecture](#-application-architecture)
+3. [Tech Stack](#-tech-stack)
+4. [Project Structure](#-project-structure)
+5. [Prerequisites](#-prerequisites)
+6. [Task 1 — Docker Containerization](#-task-1--docker-containerization)
+7. [Task 2 — Docker Compose Multi-Container Setup](#-task-2--docker-compose-multi-container-setup)
+8. [Task 3 — Kubernetes Deployment](#-task-3--kubernetes-deployment)
+9. [Task 4 — Persistent Storage](#-task-4--persistent-storage)
+10. [Task 5 — Horizontal Pod Autoscaling](#-task-5--horizontal-pod-autoscaling)
+11. [API Reference](#-api-reference)
+12. [Troubleshooting](#-troubleshooting)
 
 ---
 
-## 3. Application Architecture
+## 🌟 Project Overview
+
+This project is a **full-stack Todo Application** designed and deployed using modern containerization and orchestration technologies. The application lets users create, complete, and delete tasks with data stored persistently in MongoDB.
+
+The project demonstrates the complete DevOps lifecycle:
+
+| Phase | Technology | Purpose |
+|-------|-----------|---------|
+| **Develop** | React.js + Node.js | Frontend UI + REST API backend |
+| **Containerize** | Docker | Package each service into isolated containers |
+| **Compose** | Docker Compose | Run all services together locally with networking |
+| **Orchestrate** | Kubernetes | Deploy, scale, and manage containers in production |
+| **Persist** | PV + PVC | Ensure database data survives pod restarts |
+| **Scale** | HPA | Automatically add/remove backend pods based on CPU load |
+
+### Key Features
+
+- ✅ **Create** new todos with a title
+- ✅ **Complete** todos by toggling their status
+- ✅ **Delete** individual todos
+- ✅ **Persistent storage** — todos survive container restarts
+- ✅ **Scalable** — backend automatically scales from 2 to 5 pods under load
+- ✅ **Health-checked** — Kubernetes routes traffic only to healthy pods
+- ✅ **Fault-tolerant** — backend retries MongoDB connection up to 10 times on startup
+
+---
+
+## 🏗️ Application Architecture
+
+### High-Level Architecture
 
 ```
-[Browser]
+                        ┌─────────────────────────────────────────────┐
+                        │              USER'S BROWSER                  │
+                        └───────────────────┬─────────────────────────┘
+                                            │ HTTP requests
+                                            ▼
+                        ┌─────────────────────────────────────────────┐
+                        │          NGINX (Port 80/3000)                │
+                        │   Serves React SPA + Reverse Proxies /api   │
+                        └──────────────────┬──────────────────────────┘
+                                           │ /api/* proxy_pass
+                                           ▼
+                        ┌─────────────────────────────────────────────┐
+                        │        NODE.JS / EXPRESS (Port 5000)         │
+                        │   REST API: GET/POST/PUT/DELETE /api/todos  │
+                        └──────────────────┬──────────────────────────┘
+                                           │ Mongoose ODM
+                                           ▼
+                        ┌─────────────────────────────────────────────┐
+                        │           MONGODB (Port 27017)               │
+                        │   Database: tododb | Collection: todos       │
+                        │   Mounted Volume: /data/db (persistent)      │
+                        └─────────────────────────────────────────────┘
+```
+
+### Kubernetes Architecture
+
+```
+                    ┌────────────────────────────────────────────────────────┐
+                    │                  KUBERNETES CLUSTER                     │
+                    │                                                          │
+                    │  ┌─────────────────────────────────────────────────┐   │
+                    │  │  NodePort Service :30001                         │   │
+                    │  │         │                                         │   │
+                    │  │         ▼                                         │   │
+                    │  │  Frontend Deployment (3 replicas)                 │   │
+                    │  │  [Pod:nginx] [Pod:nginx] [Pod:nginx]             │   │
+                    │  │         │ /api proxy                              │   │
+                    │  │         ▼                                         │   │
+                    │  │  ClusterIP Service :5000 (backend-service)       │   │
+                    │  │         │                                         │   │
+                    │  │         ▼                                         │   │
+                    │  │  Backend Deployment (2→5 replicas via HPA)       │   │
+                    │  │  [Pod:node] ... [Pod:node]  ◄── HPA (CPU 70%)   │   │
+                    │  │         │                                         │   │
+                    │  │         ▼                                         │   │
+                    │  │  ClusterIP Service :27017 (mongo-service)        │   │
+                    │  │         │                                         │   │
+                    │  │         ▼                                         │   │
+                    │  │  MongoDB Deployment (1 replica)                  │   │
+                    │  │  [Pod:mongo] ←── PVC (1Gi) ←── PV (hostPath)   │   │
+                    │  └─────────────────────────────────────────────────┘   │
+                    └────────────────────────────────────────────────────────┘
+```
+
+### Data Flow
+
+```
+Browser → Nginx (serves React) → [/api/*] → Express Backend → MongoDB
+                                                    ↑
+                                     Mongoose Schema (Todo model)
+                                     { title, completed, createdAt }
+```
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology | Version | Role |
+|-------|-----------|---------|------|
+| **Frontend** | React.js | 18.x | Single-page application UI |
+| **Web Server** | Nginx | Alpine | Serves the React build + API reverse proxy |
+| **Backend** | Node.js | 18 LTS | JavaScript runtime |
+| **API Framework** | Express.js | 4.18.x | REST API server |
+| **ODM** | Mongoose | 7.x | MongoDB object modeling |
+| **Database** | MongoDB | 6.0 | NoSQL document store |
+| **Containerization** | Docker | 20+ | Image building & container runtime |
+| **Composition** | Docker Compose | 2.x | Local multi-container orchestration |
+| **Orchestration** | Kubernetes | 1.25+ | Production container orchestration |
+| **Local K8s** | Minikube | 1.28+ | Local Kubernetes cluster for testing |
+| **Autoscaling** | HPA (autoscaling/v2) | — | Horizontal Pod Autoscaler |
+
+---
+
+## 📁 Project Structure
+
+```
+Devops_AS2/
+└── todo-app/
+    ├── 📄 docker-compose.yml          # Multi-service local orchestration
+    ├── 📄 README.md                   # This documentation file
     │
-    ▼
-[Nginx:80] ──── serves ────> [React Frontend (SPA)]
+    ├── 🎨 frontend/
+    │   ├── Dockerfile                 # Multi-stage: Node build → Nginx serve
+    │   ├── nginx.conf                 # Nginx config with /api reverse proxy
+    │   ├── package.json               # React 18 + dependencies
+    │   ├── public/
+    │   │   └── index.html             # HTML entry point
+    │   └── src/
+    │       ├── App.js                 # Main React component (full CRUD UI)
+    │       ├── App.css                # Dark-themed modern styles
+    │       └── index.js               # React DOM entry point
     │
-    │  /api/* proxy
-    ▼
-[Express Backend:5000]
+    ├── ⚙️ backend/
+    │   ├── Dockerfile                 # Node.js 18 Alpine image
+    │   ├── package.json               # Express, Mongoose, cors, dotenv
+    │   ├── server.js                  # Express REST API + MongoDB retry logic
+    │   └── models/
+    │       └── Todo.js                # Mongoose schema: title, completed, createdAt
     │
-    │  Mongoose ODM
-    ▼
-[MongoDB:27017]
-```
-
-In Kubernetes:
-```
-[NodePort:30001] → [frontend-service] → [Frontend Pods (×3)]
-                                              │ /api proxy
-                                              ▼
-                              [backend-service:5000] → [Backend Pods (×2–5, HPA)]
-                                              │
-                                              ▼
-                              [mongo-service:27017] → [MongoDB Pod (×1)]
-                                              │
-                                              ▼
-                                    [PersistentVolume (1Gi)]
+    └── ☸️ k8s/
+        ├── frontend-deployment.yaml   # Frontend: 3 replicas, Nginx pods
+        ├── frontend-service.yaml      # NodePort service on port 30001
+        ├── backend-deployment.yaml    # Backend: 3 replicas + readiness/liveness probes
+        ├── backend-service.yaml       # ClusterIP service on port 5000
+        ├── mongo-deployment.yaml      # MongoDB: 1 replica with PVC volume mount
+        ├── mongo-service.yaml         # ClusterIP service on port 27017
+        ├── mongo-pv.yaml              # PersistentVolume: 1Gi hostPath
+        ├── mongo-pvc.yaml             # PersistentVolumeClaim: 1Gi request
+        └── hpa.yaml                   # HPA: min=2, max=5, CPU target=70%
 ```
 
 ---
 
-## 4. Prerequisites
+## ✅ Prerequisites
 
-| Tool | Version | Purpose |
-|------|---------|---------|
-| Docker | 20+ | Build & run containers |
-| Docker Compose | 2.x | Multi-container local dev |
-| kubectl | 1.25+ | Kubernetes CLI |
-| Minikube | 1.28+ | Local Kubernetes cluster |
-| Node.js | 18+ | (Optional) Local development |
-| Git | Any | Version control |
+Make sure the following tools are installed before starting:
+
+| Tool | Installation | Purpose |
+|------|-------------|---------|
+| **Docker Desktop** | [docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop) | Build & run containers |
+| **kubectl** | `winget install Kubernetes.kubectl` | Kubernetes CLI |
+| **Minikube** | `winget install Kubernetes.minikube` | Local Kubernetes cluster |
+| **Git** | [git-scm.com](https://git-scm.com) | Clone & version control |
+| **Node.js 18+** | [nodejs.org](https://nodejs.org) | (Optional) local development only |
 
 ---
 
-## 5. Docker Build & Run Instructions
+## 🐳 Task 1 — Docker Containerization
 
-### Build Images
+Each service has its own `Dockerfile`. Here's how each is built and run independently.
+
+### Frontend Dockerfile (Multi-Stage Build)
+
+```dockerfile
+# Stage 1: Build React app
+FROM node:18-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+
+# Stage 2: Serve with Nginx
+FROM nginx:alpine
+COPY --from=build /app/build /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+```
+
+**Why multi-stage?** The Node.js build tools (~300MB) are discarded after building. The final Nginx image is only ~25MB.
+
+### Backend Dockerfile
+
+```dockerfile
+FROM node:18-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+EXPOSE 5000
+CMD ["node", "server.js"]
+```
+
+### Build & Run Commands
 
 ```bash
-# Build frontend image (multi-stage: React build → Nginx)
+# Navigate to project root
+cd todo-app
+
+# ── Build Images ──────────────────────────────────────────
 docker build -t todo-frontend:latest ./frontend
-
-# Build backend image (Node.js + Express)
 docker build -t todo-backend:latest ./backend
-```
 
-### Run & Test Individually
-
-```bash
-# Run frontend container (accessible at http://localhost:3000)
+# ── Run Containers Individually ───────────────────────────
+# Frontend (visit http://localhost:3000)
 docker run -d -p 3000:80 --name test-frontend todo-frontend:latest
 
-# Run backend container (requires MongoDB)
-docker run -d -p 5000:5000 --name test-backend \
+# Backend (requires a running MongoDB)
+docker run -d -p 5000:5000 \
   -e MONGO_URI=mongodb://host.docker.internal:27017/tododb \
-  todo-backend:latest
+  --name test-backend todo-backend:latest
 
-# Verify running containers
+# ── Verify Running Containers ─────────────────────────────
 docker ps
 
-# Check backend logs
+# ── View Logs ─────────────────────────────────────────────
 docker logs test-backend
+docker logs test-frontend
 
-# Cleanup test containers
+# ── Test Backend Health ───────────────────────────────────
+curl http://localhost:5000/health
+# Expected: {"status":"ok","db":"connected"}
+
+# ── Clean Up Test Containers ──────────────────────────────
 docker rm -f test-frontend test-backend
 ```
 
-### Verify Health
-
-```bash
-curl http://localhost:5000/health
-# Expected: {"status":"ok"}
-```
-
 ---
 
-## 6. Docker Compose Setup
+## 🐙 Task 2 — Docker Compose Multi-Container Setup
 
-Docker Compose orchestrates all three services on a shared `todo-network`.
+Docker Compose runs all three services together with a shared network, environment variables, and volume configuration.
 
-### Start All Services
+### Services Overview
+
+| Service | Image | Port | Role |
+|---------|-------|------|------|
+| `frontend` | `todo-app-frontend` | `3000:80` | Nginx serving React app |
+| `backend` | `todo-app-backend` | `5000:5000` | Express REST API |
+| `mongo` | `mongo:6.0` | `27018:27017` | MongoDB database |
+
+### Key Features of `docker-compose.yml`
+
+- **MongoDB Healthcheck**: Backend only starts _after_ MongoDB passes a ping test
+- **Named Volume** `mongo-data`: Data persists across container restarts
+- **Shared Network** `todo-network`: All services communicate securely by name
+- **Environment Variables**: Database URI, port configs injected at runtime
+
+### Commands
 
 ```bash
-# Build images and start all services in detached mode
-docker-compose up --build -d
+# Navigate to project root
+cd todo-app
 
-# Check status of all services
-docker-compose ps
+# ── Start All Services (build images + run) ───────────────
+docker compose up --build -d
 
-# View backend logs
-docker-compose logs backend
+# ── Check Status of All Services ─────────────────────────
+docker compose ps
 
-# View all logs with follow
-docker-compose logs -f
+# ── View Logs ─────────────────────────────────────────────
+docker compose logs -f              # All services
+docker compose logs -f backend      # Backend only
+docker compose logs -f mongo        # MongoDB only
 
-# Stop all services
-docker-compose down
+# ── Stop All Services (keep data volume) ─────────────────
+docker compose down
 
-# Stop and remove volumes
-docker-compose down -v
+# ── Stop & Delete All Data (full reset) ──────────────────
+docker compose down -v
+
+# ── Restart a Single Service ──────────────────────────────
+docker compose restart backend
 ```
 
 ### Access Points
 
 | Service | URL |
 |---------|-----|
-| Frontend | http://localhost:3000 |
-| Backend API | http://localhost:5000/api/todos |
-| Health Check | http://localhost:5000/health |
-| MongoDB | localhost:27017 |
+| 🌐 Frontend App | http://localhost:3000 |
+| 🔌 Backend API | http://localhost:5000/api/todos |
+| 💊 Health Check | http://localhost:5000/health |
+| 🍃 MongoDB (Docker) | mongodb://localhost:27018 |
+
+### Expected Logs After Startup
+
+```
+todo-mongo    | {"t":{"$date":"..."},"s":"I","c":"NETWORK","id":23015,"ctx":"listener","msg":"Listening"}
+todo-backend  | MongoDB connection attempt 1/10 → mongodb://mongo:27017/tododb
+todo-backend  | 🚀 Server running on port 5000
+todo-backend  | ✅ Connected to MongoDB: tododb
+```
 
 ---
 
-## 7. Kubernetes Deployment Steps
+## ☸️ Task 3 — Kubernetes Deployment
 
 ### Step 1: Start Minikube
 
@@ -151,30 +350,29 @@ docker-compose down -v
 minikube start
 ```
 
-### Step 2: Configure Docker to use Minikube's Docker daemon
+### Step 2: Point Docker to Minikube's Registry
 
 ```bash
-# On Linux/macOS:
-eval $(minikube docker-env)
-
-# On Windows (PowerShell):
+# Windows PowerShell
 & minikube -p minikube docker-env --shell powershell | Invoke-Expression
+
+# Linux / macOS
+eval $(minikube docker-env)
 ```
 
-### Step 3: Build images inside Minikube
+### Step 3: Build Images Inside Minikube
 
 ```bash
 docker build -t todo-frontend:latest ./frontend
 docker build -t todo-backend:latest ./backend
 ```
 
-### Step 4: Apply all Kubernetes manifests
+> ⚠️ This step is **critical**. Images must be built inside Minikube's Docker daemon because `imagePullPolicy: Never` is set, meaning Kubernetes won't pull from Docker Hub.
+
+### Step 4: Apply Kubernetes Manifests
 
 ```bash
-# Apply everything at once
-kubectl apply -f k8s/
-
-# Or apply in order:
+# Apply in the correct order (dependencies first)
 kubectl apply -f k8s/mongo-pv.yaml
 kubectl apply -f k8s/mongo-pvc.yaml
 kubectl apply -f k8s/mongo-deployment.yaml
@@ -184,28 +382,32 @@ kubectl apply -f k8s/backend-service.yaml
 kubectl apply -f k8s/frontend-deployment.yaml
 kubectl apply -f k8s/frontend-service.yaml
 kubectl apply -f k8s/hpa.yaml
+
+# OR apply everything at once
+kubectl apply -f k8s/
 ```
 
-### Step 5: Verify Deployments
+### Step 5: Verify All Resources
 
 ```bash
-# Check all pods
+# All pods (should show Running)
 kubectl get pods -o wide
 
-# Check all services
+# All services
 kubectl get services
 
-# Check all deployments
+# All deployments (check READY column)
 kubectl get deployments
 
-# Check PV and PVC
+# Storage status (PVC should show "Bound")
 kubectl get pv,pvc
 
-# Check HPA
+# Autoscaler status
 kubectl get hpa
 
-# Check pod logs
+# Pod logs (if troubleshooting)
 kubectl logs -l app=backend
+kubectl logs -l app=mongo
 ```
 
 ### Step 6: Access the Application
@@ -214,167 +416,207 @@ kubectl logs -l app=backend
 # Get the frontend URL
 minikube service frontend-service --url
 
-# Open in browser directly
+# Or open directly in browser
 minikube service frontend-service
 ```
 
+### Kubernetes Deployments Summary
+
+| Deployment | Replicas | Image | Key Config |
+|-----------|---------|-------|-----------|
+| `frontend-deployment` | 3 | `todo-frontend:latest` | Resources: 50m CPU / 64Mi RAM |
+| `backend-deployment` | 3 | `todo-backend:latest` | Resources: 100m CPU / 128Mi RAM + Health Probes |
+| `mongo-deployment` | 1 | `mongo:6.0` | PVC volume mounted at `/data/db` |
+
 ---
 
-## 8. Persistent Storage
+## 💾 Task 4 — Persistent Storage
 
-MongoDB data is persisted using a **PersistentVolume (PV)** + **PersistentVolumeClaim (PVC)** pair.
+MongoDB data is stored on a **PersistentVolume** so that data survives pod crashes and restarts.
 
-| Resource | Details |
-|----------|---------|
-| PV Name | `mongo-pv` |
-| PVC Name | `mongo-pvc` |
-| Storage Size | 1Gi |
-| Access Mode | ReadWriteOnce |
-| Type | hostPath (`/data/mongo-storage`) |
-| Reclaim Policy | Retain |
+### How It Works
 
-**How it works:**
-1. `mongo-pv.yaml` creates a PersistentVolume that maps to `/data/mongo-storage` on the Minikube node
-2. `mongo-pvc.yaml` creates a PersistentVolumeClaim that requests 1Gi of storage
-3. The MongoDB Deployment mounts this PVC at `/data/db` (MongoDB's default data directory)
-4. Data persists even if the MongoDB pod is restarted or deleted
-
-```bash
-# Verify storage binding
-kubectl get pv,pvc
-# STATUS should show "Bound" for the PVC
+```
+MongoDB Pod
+    │
+    │  volumeMount: /data/db
+    ▼
+PersistentVolumeClaim (mongo-pvc)
+    │
+    │  binds to (storageClassName: manual)
+    ▼
+PersistentVolume (mongo-pv)
+    │
+    │  hostPath
+    ▼
+Minikube Node Disk: /data/mongo-storage
 ```
 
----
-
-## 9. HPA Scaling Configuration
-
-The **HorizontalPodAutoscaler (HPA)** automatically scales the backend based on CPU load.
+### Storage Configuration
 
 | Parameter | Value |
 |-----------|-------|
-| Target Deployment | `backend-deployment` |
-| Min Replicas | 2 |
-| Max Replicas | 5 |
-| Scale-Up Trigger | CPU > 70% average |
+| PV Name | `mongo-pv` |
+| PVC Name | `mongo-pvc` |
+| Storage Class | `manual` |
+| Storage Size | `1Gi` |
+| Access Mode | `ReadWriteOnce` |
+| Volume Type | `hostPath` → `/data/mongo-storage` |
+| Reclaim Policy | `Retain` (data kept even after release) |
 
-**How it works:**
-- Kubernetes Metrics Server monitors CPU usage across all backend pods
-- If average CPU utilization exceeds **70%**, new pods are added (up to 5 max)
-- If CPU drops below 70%, pods are scaled down (to minimum 2)
+### Verify Storage Binding
 
 ```bash
-# Monitor HPA status in real-time
+kubectl get pv,pvc
+```
+
+Expected output:
+```
+NAME                        CAPACITY  ACCESS MODES  RECLAIM POLICY  STATUS  CLAIM
+persistentvolume/mongo-pv   1Gi       RWO           Retain          Bound   default/mongo-pvc
+
+NAME                              STATUS  VOLUME    CAPACITY  ACCESS MODES
+persistentvolumeclaim/mongo-pvc   Bound   mongo-pv  1Gi       RWO
+```
+
+> The `STATUS` column must show **`Bound`** — this confirms PV and PVC are correctly linked.
+
+---
+
+## 📈 Task 5 — Horizontal Pod Autoscaling
+
+The **HorizontalPodAutoscaler (HPA)** automatically adjusts the number of backend pods based on CPU usage.
+
+### HPA Configuration
+
+| Parameter | Value |
+|-----------|-------|
+| Target | `backend-deployment` |
+| Minimum Pods | **2** |
+| Maximum Pods | **5** |
+| Scale-Up Trigger | **CPU > 70%** average |
+| API Version | `autoscaling/v2` |
+
+### How Autoscaling Works
+
+```
+Normal Load (CPU < 70%):   [Pod] [Pod]            ← 2 pods (minimum)
+Medium Load (CPU ~80%):    [Pod] [Pod] [Pod]       ← 3 pods (scaled up)
+High Load   (CPU ~90%):    [Pod] [Pod] [Pod] [Pod] ← 4 pods
+Peak Load   (CPU 100%):    [Pod] ×5               ← 5 pods (maximum)
+```
+
+### Enable Metrics Server (Required for HPA)
+
+```bash
+minikube addons enable metrics-server
+```
+
+### Monitor Autoscaling in Real-Time
+
+```bash
+# Watch HPA status
 kubectl get hpa -w
 
-# Generate load to test autoscaling (run in a separate terminal)
-kubectl run -i --tty load-generator --rm --image=busybox --restart=Never -- \
+# Generate artificial CPU load (run in separate terminal)
+kubectl run -i --tty load-generator --rm \
+  --image=busybox \
+  --restart=Never -- \
   /bin/sh -c "while sleep 0.01; do wget -q -O- http://backend-service:5000/health; done"
 ```
 
 ---
 
-## 10. Project Folder Structure
+## 🔌 API Reference
 
-```
-todo-app/
-├── frontend/
-│   ├── Dockerfile              # Multi-stage: React build → Nginx
-│   ├── nginx.conf              # Nginx config with /api proxy
-│   ├── package.json            # React 18 dependencies
-│   └── src/
-│       ├── App.js              # Main React component (CRUD UI)
-│       ├── index.js            # React entry point
-│       └── App.css             # Modern dark-themed styles
-├── backend/
-│   ├── Dockerfile              # Node.js 18 Alpine image
-│   ├── package.json            # Express, Mongoose, cors, dotenv
-│   ├── server.js               # Express REST API server
-│   └── models/
-│       └── Todo.js             # Mongoose Todo schema
-├── k8s/
-│   ├── frontend-deployment.yaml  # 3 replicas, imagePullPolicy:Never
-│   ├── frontend-service.yaml     # NodePort:30001
-│   ├── backend-deployment.yaml   # 3 replicas + resource limits
-│   ├── backend-service.yaml      # ClusterIP:5000
-│   ├── mongo-deployment.yaml     # 1 replica + PVC mount
-│   ├── mongo-service.yaml        # ClusterIP:27017
-│   ├── mongo-pv.yaml             # 1Gi hostPath PV
-│   ├── mongo-pvc.yaml            # 1Gi PVC
-│   └── hpa.yaml                  # CPU autoscaler (2–5 replicas)
-├── docker-compose.yml          # Local dev orchestration
-└── README.md                   # This file
-```
+All endpoints are available through the frontend's Nginx proxy at `/api/*` or directly at `http://localhost:5000`.
 
----
+| Method | Endpoint | Description | Request Body | Response |
+|--------|----------|-------------|-------------|---------|
+| `GET` | `/api/todos` | Get all todos (sorted newest first) | — | `[{_id, title, completed, createdAt}]` |
+| `POST` | `/api/todos` | Create a new todo | `{ "title": "string" }` | `{_id, title, completed, createdAt}` |
+| `PUT` | `/api/todos/:id` | Toggle completed status | — | Updated todo object |
+| `DELETE` | `/api/todos/:id` | Delete a todo by ID | — | `{ "message": "Todo deleted" }` |
+| `GET` | `/health` | Health check + DB status | — | `{ "status": "ok", "db": "connected" }` |
 
-## API Reference
+### Example API Calls
 
-| Method | Endpoint | Description | Body |
-|--------|----------|-------------|------|
-| GET | `/api/todos` | Get all todos | — |
-| POST | `/api/todos` | Create todo | `{ "title": "..." }` |
-| PUT | `/api/todos/:id` | Toggle completed | — |
-| DELETE | `/api/todos/:id` | Delete todo | — |
-| GET | `/health` | Health check | — |
-
----
-
-## Troubleshooting
-
-### ❗ Todos show on screen but are NOT saved / MongoDB Compass shows empty DB
-
-**Root Cause:** The backend crashes on startup if it tries to connect to MongoDB before MongoDB is ready. `depends_on` in Docker Compose only waits for the container to *start*, not for MongoDB to *accept connections*.
-
-**Fix applied in this project:**
-- The `mongo` service now has a `healthcheck` using `mongosh --eval "db.adminCommand('ping')"`.
-- The `backend` service uses `depends_on: mongo: condition: service_healthy` — it only starts after Mongo passes the health check.
-- `server.js` has a **retry loop** (10 attempts, 3s apart) so it can survive any remaining startup race.
-
-**To verify everything is working after `docker compose up --build`:**
 ```bash
-# 1. Watch backend logs — you should see "✅ Connected to MongoDB: tododb"
-docker compose logs -f backend
+# Get all todos
+curl http://localhost:5000/api/todos
 
-# 2. Check all services are healthy
-docker compose ps
+# Create a new todo
+curl -X POST http://localhost:5000/api/todos \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Learn Kubernetes"}'
 
-# 3. Open MongoDB Compass and connect to:
-#    mongodb://localhost:27017
-#    You'll see the "tododb" database after adding your first todo.
+# Toggle todo completed (replace ID with actual MongoDB _id)
+curl -X PUT http://localhost:5000/api/todos/64abc123def456
+
+# Delete a todo
+curl -X DELETE http://localhost:5000/api/todos/64abc123def456
+
+# Health check
+curl http://localhost:5000/health
 ```
 
 ---
 
-### Pods stuck in Pending state
+## 🔧 Troubleshooting
+
+### ❗ Data shows on frontend but not saving to MongoDB
+
+**Cause:** The backend crashed on startup before MongoDB was ready. Now fixed with:
+- `healthcheck` on the `mongo` service in `docker-compose.yml`
+- `condition: service_healthy` on backend's `depends_on`
+- Retry loop in `server.js` (10 attempts, 3 second delay)
+
+```bash
+# Verify backend is connected:
+docker compose logs backend
+# Should show: ✅ Connected to MongoDB: tododb
+```
+
+### ❗ MongoDB not visible in Compass
+
+If you have a local MongoDB running on port 27017, Docker's MongoDB is mapped to **port 27018** to avoid conflict.
+
+Connect Compass to: `mongodb://localhost:27018`
+
+### ❗ Pods stuck in `Pending` state
+
 ```bash
 kubectl describe pod <pod-name>
-# Check Events section for errors
+# Look at "Events" section at the bottom
 ```
 
-### ImagePullBackOff error
-```bash
-# Make sure you built images inside Minikube's Docker daemon
-eval $(minikube docker-env)   # Linux/macOS
-# Windows PowerShell:
-& minikube -p minikube docker-env --shell powershell | Invoke-Expression
+Common causes:
+- PVC not bound → check `kubectl get pvc` (STATUS must be `Bound`)
+- Insufficient resources → check node capacity with `kubectl describe node`
 
+### ❗ `ImagePullBackOff` error in Kubernetes
+
+```bash
+# Must rebuild images INSIDE Minikube's Docker daemon:
+& minikube -p minikube docker-env --shell powershell | Invoke-Expression
 docker build -t todo-frontend:latest ./frontend
 docker build -t todo-backend:latest ./backend
 ```
 
-### MongoDB connection refused (Kubernetes)
+### ❗ HPA shows `<unknown>` for CPU
+
 ```bash
-kubectl logs -l app=backend
-# Check that mongo-pvc is Bound before backend starts
-kubectl get pvc
-# STATUS should read "Bound" — if Pending, check PV storageClassName matches PVC
-kubectl describe pvc mongo-pvc
+# Enable Metrics Server addon
+minikube addons enable metrics-server
+kubectl rollout restart deployment backend-deployment
 ```
 
-### HPA shows `<unknown>` for CPU
-```bash
-# Metrics Server must be enabled in Minikube
-minikube addons enable metrics-server
-kubectl get hpa -w
-```
+---
+
+<div align="center">
+
+**Built with ❤️ for DevOps Assignment 2**
+
+*Docker · Kubernetes · MongoDB · React · Node.js*
+
+</div>
