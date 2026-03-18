@@ -1,0 +1,57 @@
+
+services:
+
+  frontend:
+    build: ./frontend
+    container_name: todo-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - todo-network
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    container_name: todo-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/tododb
+      - PORT=5000
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      todo-network:
+        aliases:
+          - backend-service
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:6.0
+    container_name: todo-mongo
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo-data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=tododb
+    networks:
+      - todo-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  mongo-data:
+    driver: local
+
+networks:
+  todo-network:
+    driver: bridge

@@ -1,0 +1,23 @@
+# Node modules
+node_modules/
+todo-app/frontend/node_modules/
+todo-app/backend/node_modules/
+
+# Build output
+todo-app/frontend/build/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Docker
+*.log
